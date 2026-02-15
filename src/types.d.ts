@@ -1,0 +1,184 @@
+import type { AnalyticsPreferences } from "./core/analytics/preferences";
+import type { AiGateway, AiProvider } from "./core/llm/aiModels";
+import type {
+  LlmChunkPayload,
+  LlmCompletePayload,
+  LlmErrorPayload,
+  LlmStartPayload,
+  LlmStreamRequestPayload,
+} from "./core/llm/llmStreamTypes";
+import type {
+  CleanupDraftsRequest,
+  DraftDetail,
+  DraftRecord,
+  MarkDraftPromotedRequest,
+  SaveDraftRequest,
+} from "./core/drafts/types";
+
+interface AppWindowControls {
+  minimize: () => Promise<void>;
+  maximize: () => Promise<void>;
+  close: () => Promise<void>;
+}
+
+interface CanvasSnapshot {
+  nodes: unknown[];
+  edges: unknown[];
+}
+
+interface PakOperationResult {
+  manifest: unknown;
+  canvas: CanvasSnapshot;
+  filePath: string;
+}
+
+interface PakAssetSummary {
+  path: string;
+  size: number;
+}
+
+interface PakAssetData {
+  path: string;
+  data: ArrayBuffer;
+  mimeType: string;
+}
+
+interface PakContext {
+  save: (payload: {
+    fileName: string;
+    directory?: string;
+    canvas: CanvasSnapshot;
+    assets?: { path: string; data: unknown }[];
+  }) => Promise<PakOperationResult>;
+  load: (filePath: string) => Promise<PakOperationResult>;
+  addAsset: (asset: {
+    path: string;
+    data: unknown;
+  }) => Promise<PakAssetSummary>;
+  removeAsset: (assetPath: string) => Promise<boolean>;
+  listAssets: () => Promise<PakAssetSummary[]>;
+  getAssetData: (assetPath: string) => Promise<PakAssetData | null>;
+  hasAsset: (assetPath: string) => Promise<boolean>;
+  resolveAssetUrl: (src: string) => string;
+}
+
+type DialogFileFilter = {
+  name: string;
+  extensions: string[];
+};
+
+type DialogOpenFileOptions = {
+  filters?: DialogFileFilter[];
+};
+
+type DialogSaveFileOptions = {
+  defaultPath?: string;
+  filters?: DialogFileFilter[];
+};
+
+interface FileSystemContext {
+  readFileAsDataUrl: (filePath: string) => Promise<string>;
+  openFile: (options?: DialogOpenFileOptions) => Promise<string | null>;
+  openDirectory: () => Promise<string | null>;
+  saveClipboardImage: (
+    base64Data: string,
+    extension: string,
+  ) => Promise<string>;
+  saveFile: (
+    buffer: ArrayBuffer | Uint8Array,
+    options?: DialogSaveFileOptions,
+  ) => Promise<string | null>;
+}
+
+interface ClipboardContext {
+  writeText: (text: string) => Promise<void>;
+  readText: () => Promise<string>;
+}
+
+interface LlmContext {
+  stream: (payload: LlmStreamRequestPayload) => void;
+  onChunk: (callback: (payload: LlmChunkPayload) => void) => () => void;
+  onError: (callback: (payload: LlmErrorPayload) => void) => () => void;
+  onComplete: (callback: (payload: LlmCompletePayload) => void) => () => void;
+  onStart: (callback: (payload: LlmStartPayload) => void) => () => void;
+}
+interface DraftContext {
+  save: (payload: SaveDraftRequest) => Promise<DraftDetail>;
+  load: (draftId: string) => Promise<DraftDetail | null>;
+  list: () => Promise<DraftRecord[]>;
+  delete: (draftId: string) => Promise<void>;
+  markPromoted: (payload: MarkDraftPromotedRequest) => Promise<void>;
+  cleanup: (payload?: CleanupDraftsRequest) => Promise<void>;
+}
+
+interface AppMetadata {
+  version: string;
+}
+
+interface AppInfoContext {
+  get: () => Promise<AppMetadata>;
+}
+
+interface AnalyticsGuardContext {
+  configPath: string;
+  policyVersion: number;
+  shouldTrack: () => boolean;
+  getPreferences: () => AnalyticsPreferences;
+  setPreferences: (updates: Partial<AnalyticsPreferences>) => AnalyticsPreferences;
+  reloadPreferences: () => AnalyticsPreferences;
+}
+
+/**
+ * Defines the shape of the drawer preferences context that is exposed to the renderer process.
+ * This allows the renderer process to get, set, and delete drawer sizes.
+ */
+interface DrawerPreferencesContext {
+  getSize: (id: string) => number | undefined;
+  setSize: (id: string, size: number) => void;
+  deleteSize: (id: string) => void;
+  getAll: () => Record<string, number>;
+}
+
+declare global {
+    interface Window {
+        appWindow: AppWindowControls;
+        settingsStore: {
+            getProvider: (key: AiProvider) => { apiKey: string } | undefined;
+            setProvider: (key: AiProvider, value: { apiKey: string }) => void;
+            getGateway: (key: AiGateway) =>
+            | {
+                apiKey: string;
+                useForAllModels: boolean;
+                headers?: { referer?: string; title?: string };
+                }
+            | undefined;
+            setGateway: (
+            key: AiGateway,
+            value: {
+                apiKey: string;
+                useForAllModels: boolean;
+                headers?: { referer?: string; title?: string };
+            },
+            ) => void;
+            getPreprompt: () => string;
+            setPreprompt: (value: string) => void;
+        };
+        projectPak: PakContext;
+        fileSystem: FileSystemContext;
+        clipboard: ClipboardContext;
+        llm: LlmContext;
+        drafts: DraftContext;
+        appInfo: AppInfoContext;
+        drawerPreferences: DrawerPreferencesContext;
+        analyticsGuard: AnalyticsGuardContext;
+        umami?: {
+            track: (eventName?: string, data?: Record<string, unknown>) => void;
+        };
+    }
+}
+
+declare module "*.html?raw" {
+    const content: string;
+    export default content;
+}
+export {}
